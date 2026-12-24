@@ -15,6 +15,10 @@ Start with the original 6.19 GB file. In three short greedy completions, the CPU
 
 [Raw results](results/clean.csv) show one run per prompt and layout, up to 32 generated tokens each, with no build running. The table gives the medians. All four configurations matched on each prompt after trimming whitespace. The small sample cannot establish a speedup or general quality. The server also returned 42 for 17 + 25 using the original file with Hexagon and the repack on CPU.
 
+## Model and Snapdragon research overview
+
+[![Four panels explaining ternary weights, expert routing, repeated layers and the proposed Snapdragon two-bit format](assets/femtodrake-overview.png)](assets/femtodrake-overview.png)
+
 ## Build and run
 
 Use Bash, Git, curl, GCC with OpenMP, CMake, Make, util-linux and coreutils. Allow 20 GB free disk space. Run from the repository root. The default work directory is ~/local-ai/femto-x2. Set R to an absolute path to change it.
