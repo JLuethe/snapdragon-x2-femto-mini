@@ -1,3 +1,5 @@
+![Femtodrake, a tiny mechanical dragon with red wings perched on a Snapdragon X2 chip](assets/femtodrake.png)
+
 # Femto Mini 1.0 on Snapdragon X2
 
 Run [femtoAI’s compressed Inkling 2 Mini](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) on an ASUS Zenbook A16 with Snapdragon X2 Elite Extreme, 48 GB shared memory and ARM64 Linux. Both CPU and hybrid CPU/NPU modes generate text locally. The experimental [X2 layout](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF) targets Hexagon v81.
