@@ -1,6 +1,17 @@
 # Femto Mini 1.0 on Snapdragon X2
 
-Run [femtoAI’s compressed Inkling 2 Mini](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) on an ASUS Zenbook A16 with Snapdragon X2 Elite Extreme, 48 GB shared memory and ARM64 Linux. The CPU path generates text locally. The experimental [X2 layout](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF) targets Hexagon v81.
+Run [femtoAI’s compressed Inkling 2 Mini](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) on an ASUS Zenbook A16 with Snapdragon X2 Elite Extreme, 48 GB shared memory and ARM64 Linux. Both CPU and hybrid CPU/NPU modes generate text locally. The experimental [X2 layout](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF) targets Hexagon v81.
+
+## A16 measurements
+
+Start with the original 6.19 GB file. In three short greedy completions, the CPU and hybrid configurations were effectively tied. The hybrid mode runs the output projection on Hexagon v81. The CPU still handles all ternary experts.
+
+| GGUF | CPU decode | CPU + Hexagon decode |
+|---|---:|---:|
+| Original Q3_K output | 22.53 tok/s | 22.67 tok/s |
+| Experimental Q8_0 output | 21.93 tok/s | 21.16 tok/s |
+
+[Raw results](results/clean.csv) show one run per prompt and layout, up to 32 generated tokens each, with no build running. The table gives the medians. All four configurations matched on each prompt after trimming whitespace. The small sample cannot establish a speedup or general quality. The server also returned 42 for 17 + 25 using the original file with Hexagon and the repack on CPU.
 
 ## Build and run
 
@@ -32,21 +43,35 @@ Requires a working CDSP device, firmware, FastRPC, Hexagon SDK and Tools 21.0.04
 ./run devices
 ```
 
-## License
-
-Original scripts and converter are MIT licensed. The [upstream model](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) is Apache-2.0. Runtime dependencies and Qualcomm SDK components retain their own licenses. This independent project does not distribute SDK files.
-
-## CPU measurements
-
-On the A16, the original file reached **22.32 tokens/s** median decode and the X2 output variant reached **21.91 tokens/s**. All three pairs produced matching text. Use the original file for CPU inference. The output conversion is intended for testing Hexagon.
-
-[Raw measurements](results/cpu.csv) cover three short greedy completions, up to 32 tokens each, one run per input and layout, with the DSP linker running in the background. These tests establish basic behavior only. The runtime also warned about the EOS token configuration. Long contexts, sustained performance and stopping behavior need separate validation.
+## Run with Hexagon
 
 ```bash
-python3 bench.py original x2
+TOKENS=16 ./run head -p 'The capital of France is'
+./run head --serve
+```
+
+The `head` profile runs the vocabulary projection on Hexagon and keeps the ternary experts on Oryon. It uses the original model by default. To try Q8_0, set `MODEL=~/local-ai/femto-x2/x2-head.gguf` before the command. The custom backend [restricts placement](x2-policy.inc) to the 2304 × 201024 projection. This policy is specific to these files. Broad layer offload failed the France prompt with repeated text, so the launcher omits that configuration.
+
+The default DSP build disables link-time optimization. For an untested optional LTO build use `LTO=1 ./build-htp.sh` and set `HTP_DIR=~/local-ai/femto-x2/dsp` when running. The reported measurements use the default build.
+
+### Verify NPU execution
+
+```bash
+GGML_HEXAGON_PROFILE=1 TOKENS=8 ./run head --verbose -p 'The capital of France is' 2>profile.log
+grep 'HTP0 profile-op MUL_MAT|output.weight' profile.log
+```
+
+Each eight-token trace contained eight output matrix multiplies on HTP0. Median DSP time per projection was **1.544 ms** for [Q3_K](results/q3-profile.txt) and **3.889 ms** for [Q8_0](results/x2-profile.txt). These times exclude the CPU work and transfers. The larger output tensor ran more slowly.
+
+## Reproduce the comparison
+
+```bash
+python3 bench.py q3head original head x2
 # With NumPy and the Python dependencies of the fork's gguf-py installed
 python3 verify.py
 ```
+
+In the CSV, `original` and `x2` are CPU runs. The matching Hexagon runs are `q3head` and `head`, respectively. The [first CPU tests](results/cpu.csv) and [first mixed tests](results/interleaved.csv) ran while the linker was active and are excluded from the table. The runtime warned about special EOS token configuration. Stopping behavior, long contexts and sustained performance need more testing.
 
 Verification compared every source metadata field and the shape, type and raw data of each tensor. Only output.weight changed. The relative L2 error of the dequantized output weights was 0.513% against the Q3_K source. This measures weight drift only. The derived file's SHA-256 is `19647d7a05c9c57a8b493a394498cd0351d75b964fb5189966642b48e2b98dbd`.
 
@@ -65,3 +90,7 @@ curl -sS http://127.0.0.1:8093/v1/chat/completions \
 ```
 
 The local X2 repack answered `42` on this smoke test.
+
+## License
+
+Original scripts and converter are MIT licensed. The [upstream model](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) is Apache-2.0. Runtime dependencies and Qualcomm SDK components retain their own licenses. This independent project does not distribute SDK files.

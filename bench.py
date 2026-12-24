@@ -9,7 +9,7 @@ import sys
 
 root = Path(os.getenv("R", Path.home() / "local-ai/femto-x2"))
 profiles = {"original": ("cpu", "femto"), "x2": ("cpu", "x2-head"),
-            "head": ("head", "x2-head"), "hybrid": ("hybrid", "x2-head")}
+            "head": ("head", "x2-head"), "q3head": ("head", "femto")}
 prompts = ["The capital of France is", "def fibonacci(n):\n    ", "The three primary colors of light are"]
 out = csv.writer(sys.stdout, lineterminator="\n")
 out.writerow(["prompt", "profile", "prompt_tps", "decode_tps", "completion_sha256"])

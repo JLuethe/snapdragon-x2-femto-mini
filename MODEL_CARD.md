@@ -21,11 +21,17 @@ This page tracks an experimental mixed layout for Hexagon v81. The derived file 
 
 Run `./setup.sh`, `./build.sh` and `./repack.sh` in the [GitHub project](https://github.com/JLuethe/snapdragon-x2-femto-mini) to build the 6,482,128,800-byte GGUF locally. The converter takes the Q3_K output projection from the upstream release and re-encodes it as Q8_0. The other 703 tensors, including all 48 ternary expert tensors, are unchanged. This increases memory use and cannot restore precision already lost to compression.
 
-| CPU profile | Median decode |
-|---|---:|
-| Upstream 6.19 GB | 22.32 tokens/s |
-| X2 output 6.48 GB | 21.91 tokens/s |
+## A16 measurements
 
-The [three short greedy tests](https://github.com/JLuethe/snapdragon-x2-femto-mini/blob/main/results/cpu.csv) produced identical text for each pair. These are initial checks on one machine, with a background DSP link in progress. The CPU baseline is the better starting point. Broader quality, long-context behavior and thermal stability have not been evaluated.
+Start with the original 6.19 GB file. In three short greedy completions, the CPU and hybrid configurations were effectively tied. The hybrid mode runs the output projection on Hexagon v81. The CPU still handles all ternary experts.
+
+| GGUF | CPU decode | CPU + Hexagon decode |
+|---|---:|---:|
+| Original Q3_K output | 22.53 tok/s | 22.67 tok/s |
+| Experimental Q8_0 output | 21.93 tok/s | 21.16 tok/s |
+
+[Raw results](https://github.com/JLuethe/snapdragon-x2-femto-mini/blob/main/results/clean.csv) show one run per prompt and layout, up to 32 generated tokens each, with no build running. The table gives the medians. All four configurations matched on each prompt after trimming whitespace. The small sample cannot establish a speedup or general quality. The server also returned 42 for 17 + 25 using the original file with Hexagon and the repack on CPU.
+
+The [custom backend](https://github.com/JLuethe/snapdragon-x2-femto-mini/blob/main/x2-policy.inc) limits Hexagon execution to the output projection. Broad layer offload produced incorrect text. Use `./run head --serve` after building the backend. The experimental weights remain local. This page provides a reproducible recipe.
 
 Local X2 file SHA-256: `19647d7a05c9c57a8b493a394498cd0351d75b964fb5189966642b48e2b98dbd`.
