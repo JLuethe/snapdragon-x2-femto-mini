@@ -4,7 +4,32 @@
 
 Run [femtoAI’s compressed Inkling 2 Mini](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) on an ASUS Zenbook A16 with Snapdragon X2 Elite Extreme, 48 GB shared memory and ARM64 Linux. Both CPU and hybrid CPU/NPU modes generate text locally. The experimental [X2 layout](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF) targets Hexagon v81.
 
-## A16 measurements
+## Full Hexagon inference on the A16
+
+The local `full` mode executes the model graph on HTP0 and rejects CPU compute splits. It needs a separate 8.01 GB GGUF and a patched runtime. See [build, verification and limitations](X2-EXPERTS.md). The host still handles tokenization, sampling and FastRPC.
+
+With the [Hexagon prerequisites](#hexagon-v81-development), libdrm headers, patch, tar and access to the MSM render node, run the following from the checkout.
+
+```bash
+./setup.sh full
+./build.sh
+./build-htp.sh
+./build-full.sh
+python3 verify-full.py
+./run full --serve
+```
+
+Leave the server running. In a second terminal in the project directory, send a chat request and print only the final answer.
+
+```bash
+./ask "What is the capital of France? Answer with just the city name."
+```
+
+The A16 returned `Paris`. The command `./run full -p` uses raw text completion for benchmarks. It can continue the prompt as a quiz or repeat text. Performance logs appear on standard error.
+
+On a 45-token prompt, full Hexagon inference reached 54.32 prompt tokens/s and 6.32 generated tokens/s. The same GGUF on CPU reached 38.34 and 24.30 respectively. [Mapping measurements](results/full-mapping.csv) explain most of the decode gap.
+
+## Earlier output-only measurements
 
 Start with the original 6.19 GB file. In three short greedy completions, the CPU and hybrid configurations were effectively tied. The hybrid mode runs the output projection on Hexagon v81. The CPU still handles all ternary experts.
 

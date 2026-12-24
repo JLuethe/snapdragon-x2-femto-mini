@@ -1,0 +1,19 @@
+--- a/src/ggml-backend.cpp
++++ b/src/ggml-backend.cpp
+@@ -2353,6 +2353,16 @@
+ static enum ggml_status ggml_backend_sched_compute_splits(ggml_backend_sched_t sched) {
+     GGML_ASSERT(sched);
+     struct ggml_backend_sched_split * splits = sched->splits;
++
++    // Check every split before dispatch, including after prompt shape changes.
++    for (int i = 0; i < sched->n_splits; ++i) {
++        const char * name = ggml_backend_name(sched->backends[splits[i].backend_id]);
++        if (strcmp(name, "HTP0") != 0) {
++            fprintf(stderr, "X2 strict: refusing split %d on %s\n", i, name);
++            return GGML_STATUS_FAILED;
++        }
++    }
++    if (getenv("X2_TRACE")) fprintf(stderr, "X2 strict: %d HTP0 splits\n", sched->n_splits);
+ 
+     int prev_backend_id = -1;
+ 

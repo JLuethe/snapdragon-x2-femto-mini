@@ -1,0 +1,77 @@
+--- a/ggml-hexagon.cpp
++++ b/ggml-hexagon.cpp
+@@ -551,7 +551,8 @@
+             if (!this->pinned) {
+                 GGML_LOG_ERROR("ggml-hex: %s possibly out of IOVA space, try --no-host\n", sess->c_name());
+             }
+-            throw std::runtime_error("ggml-hex: fastrpc_mmap failed (see log for details)");
++            fprintf(stderr, "x2 mmap failed fd=%d bytes=%zu err=%x flags=%d\n", fd(), size(), err, flags);
++            throw std::runtime_error("ggml-hex: fastrpc_mmap failed");
+         }
+ 
+         HEX_VERBOSE("ggml-hex: %s mapped buffer: base %p size %zu fd %d pinned %u extended %u\n",
+@@ -1477,9 +1478,8 @@
+         b.size  = sbuf->size();
+         b.flags = sbuf->extended ? HTP_BUF_EXTENDED : 0;
+ 
+-        if (!sbuf->extended) {
+-            b_vmem += b.size;
+-        }
++        // Budget DMA64 weights too: FastRPC mappings consume IOVA space.
++        b_vmem += b.size;
+ 
+         HEX_VERBOSE("ggml-hex: %s add-buffer #%u : fd %d base %p size %zu : vmem %zu\n", sess->c_name(), bi, b.fd, (void*) sbuf->base(), (size_t) b.size, b_vmem);
+ 
+@@ -1600,9 +1600,7 @@
+                 if (n_seen_bufs < HTP_OP_MAX_BUFS) {
+                     seen_bufs[n_seen_bufs++] = fd;
+                 }
+-                if (!sbuf->extended) {
+-                    extra_vmem += sbuf->size();
+-                }
++                extra_vmem += sbuf->size();
+                 extra_bufs += 1;
+             }
+         };
+@@ -2164,25 +2162,25 @@
+ }
+ 
+ void ggml_hexagon_session::mmap_buffers() {
+-    auto collect_session = [](ggml_hexagon_session * sess, std::unordered_set<ggml_hexagon_shared_buffer *> & unmapped) {
+-        for (auto * sbuf : sess->buffers) {
+-            if (!sbuf->mapped) {
+-                unmapped.insert(sbuf);
+-            }
+-        }
+-        for (auto & [fd, clone] : sess->cloned_buffers) {
+-            if (!clone->mapped) {
+-                unmapped.insert(clone.get());
++    // Single CDSP only. The batch descriptors include fused inputs and outputs.
++    GGML_ASSERT(mdev.sessions.empty() && cloned_buffers.empty());
++    std::unordered_set<ggml_hexagon_shared_buffer *> unmapped;
++    bool drained = false;
++    size_t bytes = 0;
++    for (auto * buf : buffers) {
++        if (op_batch->find_buffer(buf->fd()) >= 0) {
++            bytes += buf->size();
++            if (!buf->mapped) unmapped.insert(buf);
++        } else if (buf->mapped && !buf->pinned) {
++            // A previously submitted batch may still be reading this buffer.
++            if (!drained) {
++                flush_pending(true);
++                drained = true;
+             }
++            buf->unmap();
+         }
+-    };
+-
+-    std::unordered_set<ggml_hexagon_shared_buffer *> unmapped;
+-    collect_session(this, unmapped);
+-    for (auto & sub : this->mdev.sessions) {
+-        collect_session(sub.get(), unmapped);
+     }
+-
++    if (getenv("X2_TRACE")) fprintf(stderr, "x2 batch %u ops %zu bytes %zu new mappings\n", (unsigned)op_batch->n_ops, bytes, unmapped.size());
+     if (!unmapped.empty()) {
+         std::vector<ggml_hexagon_shared_buffer *> sorted(unmapped.begin(), unmapped.end());
+         std::sort(sorted.begin(), sorted.end(), [](const auto * a, const auto * b) {

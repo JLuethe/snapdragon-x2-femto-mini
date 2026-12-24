@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Send one user turn to the already-running local Femto server."""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+if not sys.argv[1:]:
+    sys.exit('Usage: ./ask "What is the capital of France?"')
+port = int(os.environ.get("PORT", "8093"))
+payload = {
+    "model": "femto-mini",
+    "messages": [{"role": "user", "content": " ".join(sys.argv[1:])}],
+    "temperature": 0,
+    "reasoning_effort": "low",
+    "max_tokens": 192,
+}
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/v1/chat/completions",
+    json.dumps(payload).encode(), {"Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=180) as response:
+        reply = json.load(response)["choices"][0]
+except urllib.error.HTTPError as error:
+    sys.exit(f"Server returned {error.code}: {error.read(512).decode(errors='replace')}")
+except (urllib.error.URLError, TimeoutError) as error:
+    sys.exit(f"Is ./run full --serve running on port {port}? {error}")
+answer = reply["message"].get("content")
+if answer:
+    print(answer.strip())
+if reply.get("finish_reason") == "length":
+    sys.exit("Generation reached its token limit. The answer may be incomplete.")
+if not answer or not answer.strip():
+    sys.exit("No final answer returned.")

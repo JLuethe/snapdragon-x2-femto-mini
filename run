@@ -6,21 +6,43 @@ if (( $# )); then shift; fi
 model=${MODEL:-$R/femto.gguf}
 opts=(-dev none)
 case "$mode" in
+  full) exec "$(dirname "$0")/full-run" "$@" ;;
   cpu) ;;
-  head|devices)
+  fast)
+    model=$R/x2-experts.gguf
+    CAP=${CAP:-800} ;;
+  head|experts|prime|dense|devices)
     skel=${HTP_DIR:-$R/quick}
     export GGML_BACKEND_PATH="$skel/libggml-x2.so"
-    [[ -r $GGML_BACKEND_PATH && -r $skel/libggml-htp-v81.so ]] || { echo "Run ./build-htp.sh first" >&2; exit 1; }
+    if [[ $mode =~ ^(experts|prime|dense)$ ]]; then
+        export GGML_BACKEND_PATH="$skel/libggml-$mode.so"
+        model=$R/x2-experts.gguf
+    fi
+    if [[ $mode =~ ^(experts|prime|dense)$ ]]; then
+        echo "Experimental expert offload can fail during FastRPC mapping. See X2-EXPERTS.md." >&2
+    fi
+    [[ -r $GGML_BACKEND_PATH && -r $skel/libggml-htp-v81.so ]] || { echo "Run ./build-htp.sh first. For an expert backend, also run ./build-experts.sh $mode" >&2; exit 1; }
     export LD_LIBRARY_PATH="$skel:$R/build/bin:${FASTRPC_LIB:-$HOME/local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export ADSP_LIBRARY_PATH="$skel${ADSP_LIBRARY_PATH:+:$ADSP_LIBRARY_PATH}"
     export GGML_HEXAGON_DEVICES=1
     if [[ $mode == devices ]]; then exec "$R/build/bin/llama-completion" --list-devices; fi
-    opts=(-dev HTP0 --no-op-offload -ngl 0 -ot '^output\.weight$=HTP0') ;;
-  *) echo 'Use cpu, devices or head' >&2; exit 2;;
+    opts=(-dev HTP0 --no-op-offload -ngl 0 -ot '^output\.weight$=HTP0')
+    if [[ $mode =~ ^(experts|prime|dense)$ ]]; then
+        export GGML_HEXAGON_HOSTBUF=0 GGML_HEXAGON_MBUF=',300M'
+        targets='^output\.weight$=HTP0,_exps\.weight$=HTP0'
+        if [[ $mode == experts ]]; then
+            targets='^output\.weight$=HTP0,^blk[.]([0-4])[.].*_exps\.weight$=HTP0'
+        elif [[ $mode == dense ]]; then
+            targets+=',attn_(q|k|v|output|rel|gate)\.weight$=HTP0'
+        fi
+        opts=(-dev HTP0 --no-op-offload -ngl 0 -ot "$targets")
+    fi ;;
+  *) echo 'Use cpu, fast, devices, head, experts, prime, dense or full' >&2; exit 2;;
 esac
+[[ -r "$model" ]] || { echo "Missing $model. Run ./setup.sh and ./experts.sh for the Q2_0 modes." >&2; exit 1; }
 common=(-m "$model" -t 12 -tb 12 --cpu-mask 3ffc0 --cpu-strict 1
         --cpu-mask-batch 3ffc0 --cpu-strict-batch 1 -b 256 -ub 128 --no-warmup "${opts[@]}")
-pin=(uclampset -m 0 -M 560 taskset -c 6-17)
+pin=(uclampset -m 0 -M "${CAP:-560}" taskset -c 6-17)
 if [[ ${1:-} == --serve ]]; then
     shift
     exec "${pin[@]}" "$R/build/bin/llama-server" "${common[@]}" --fit off --alias femto-mini \

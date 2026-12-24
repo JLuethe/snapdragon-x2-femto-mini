@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+R=${R:-$HOME/local-ai/femto-x2}
+export GGML_BACKEND_PATH="$R/quick/libggml-full.so"
+strict="$R/strict-build/bin"
+for file in "$strict/libggml-base.so.1" "$GGML_BACKEND_PATH" "$R/quick/libggml-htp-v81.so" "$R/x2-full.gguf"; do
+    [[ -r $file ]] || { echo "Missing $file. See X2-EXPERTS.md." >&2; exit 1; }
+done
+export LD_LIBRARY_PATH="$strict:$R/quick:$R/build/bin:${FASTRPC_LIB:-$HOME/local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export ADSP_LIBRARY_PATH="$R/quick${ADSP_LIBRARY_PATH:+:$ADSP_LIBRARY_PATH}"
+export GGML_HEXAGON_DEVICES=1 GGML_HEXAGON_HOSTBUF=0
+export GGML_HEXAGON_MBUF=${GGML_HEXAGON_MBUF:-,300M} GGML_HEXAGON_VMEM=${GGML_HEXAGON_VMEM:-1800M}
+common=(-m "$R/x2-full.gguf" -dev HTP0 -ngl 99 -ot '^token_embd\.weight$=HTP0'
+        --fit off --no-warmup -c 512 -b 32 -ub 32 --temp 0)
+if [[ ${1:-} == --serve ]]; then
+    shift
+    exec "$R/build/bin/llama-server" "${common[@]}" --alias femto-mini \
+        --host 127.0.0.1 --port "${PORT:-8093}" -np 1 --jinja "$@"
+fi
+exec "$R/build/bin/llama-completion" "${common[@]}" -n "${TOKENS:-8}" -no-cnv "$@"

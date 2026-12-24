@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 root = Path(os.getenv("R", Path.home() / "local-ai/femto-x2"))
-profiles = {"original": ("cpu", "femto"), "x2": ("cpu", "x2-head"),
+profiles = {"experts": ("experts", "x2-experts"), "q2cpu": ("cpu", "x2-experts"), "original": ("cpu", "femto"), "x2": ("cpu", "x2-head"),
             "head": ("head", "x2-head"), "q3head": ("head", "femto")}
 prompts = ["The capital of France is", "def fibonacci(n):\n    ", "The three primary colors of light are"]
 out = csv.writer(sys.stdout, lineterminator="\n")
