@@ -1,0 +1,4 @@
+*.gguf
+*.so
+*.log
+.local/
