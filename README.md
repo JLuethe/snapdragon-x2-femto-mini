@@ -48,7 +48,7 @@ python3 bench.py original x2
 python3 verify.py
 ```
 
-Verification compared every source metadata field and the shape, type and raw data of each tensor. Only output.weight changed. The derived file's SHA-256 is `19647d7a05c9c57a8b493a394498cd0351d75b964fb5189966642b48e2b98dbd`.
+Verification compared every source metadata field and the shape, type and raw data of each tensor. Only output.weight changed. The relative L2 error of the dequantized output weights was 0.513% against the Q3_K source. This measures weight drift only. The derived file's SHA-256 is `19647d7a05c9c57a8b493a394498cd0351d75b964fb5189966642b48e2b98dbd`.
 
 ## Local chat API
 

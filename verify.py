@@ -24,6 +24,16 @@ def verify():
             changed.append((a.name, a.tensor_type.name, b.tensor_type.name))
     if changed != [('output.weight', 'Q3_K', 'Q8_0')]:
         raise ValueError(changed)
+    # Compare against the dequantized source, not the unavailable training weights.
+    heads = [next(t for t in reader.tensors if t.name == "output.weight") for reader in (src, dst)]
+    error = power = 0.0
+    for i in range(0, heads[0].data.shape[0], 1024):
+        x, y = [gguf.quants.dequantize(t.data[i:i+1024], t.tensor_type) for t in heads]
+        if not np.isfinite(y).all():
+            raise ValueError("nonfinite output weights")
+        error += np.square(x - y).sum(dtype=np.float64)
+        power += np.square(x).sum(dtype=np.float64)
+    print(f"Relative output weight L2 error: {np.sqrt(error / power):.6%}")
     print("Verified source metadata and 703 unchanged tensors. Only output.weight changed.")
 if __name__ == "__main__":
     verify()
