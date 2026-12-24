@@ -8,7 +8,7 @@ export HEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT:-$HEXAGON_SDK_ROOT/tools/HEXAGON_
 src=$R/src/ggml
 htp=$src/src/ggml-hexagon
 cmake -S "$htp/htp" -B dsp -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$htp/htp/cmake-toolchain.cmake" -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DHEXAGON_TOOLS_ROOT="$HEXAGON_TOOLS_ROOT" -DDSP_VERSION=v81 -DPREBUILT_LIB_DIR=toolv21_v81
-cmake --build dsp -j6
+uclampset -m 0 -M 500 cmake --build dsp -j6
 incs=$HEXAGON_SDK_ROOT/incs
 cc -O2 -fPIC -Idsp -I"$incs" -I"$incs/stddef" -I"$htp/htp" -c dsp/htp_iface_stub.c
 c++ -O2 -DNDEBUG -std=c++17 -fPIC -shared -DGGML_BACKEND_DL -DGGML_BACKEND_BUILD \

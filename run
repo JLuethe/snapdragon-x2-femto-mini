@@ -9,7 +9,7 @@ case "$mode" in
   cpu) ;;
   head|hybrid|devices)
     export GGML_BACKEND_PATH="$R/dsp/libggml-hexagon.so"
-    export LD_LIBRARY_PATH="$R/build/bin:${FASTRPC_LIB:-$HOME/local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH="$R/dsp:$R/build/bin:${FASTRPC_LIB:-$HOME/local-ai/qwen4-cpu/accel-research/fastrpc-src/src/.libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     export ADSP_LIBRARY_PATH="$R/dsp${ADSP_LIBRARY_PATH:+:$ADSP_LIBRARY_PATH}"
     export GGML_HEXAGON_DEVICES=1
     if [[ $mode == devices ]]; then exec "$R/build/bin/llama-completion" --list-devices; fi
@@ -17,4 +17,14 @@ case "$mode" in
     if [[ $mode == hybrid ]]; then opts=(-dev HTP0 -ngl 99 -ot 'exps\.weight$=CPU'); fi ;;
   *) echo 'Use cpu, devices, head or hybrid' >&2; exit 2;;
 esac
-exec uclampset -m 0 -M 560 taskset -c 6-17 "$R/build/bin/llama-completion" -m "$model" -t 12 -tb 12 --cpu-mask 3ffc0 --cpu-strict 1 --cpu-mask-batch 3ffc0 --cpu-strict-batch 1 -c 2048 -b 256 -ub 128 -n "${TOKENS:-64}" --no-warmup --temp 0 -no-cnv "${opts[@]}" "$@"
+common=(-m "$model" -t 12 -tb 12 --cpu-mask 3ffc0 --cpu-strict 1
+        --cpu-mask-batch 3ffc0 --cpu-strict-batch 1 -b 256 -ub 128 --no-warmup "${opts[@]}")
+pin=(uclampset -m 0 -M 560 taskset -c 6-17)
+if [[ ${1:-} == --serve ]]; then
+    shift
+    exec "${pin[@]}" "$R/build/bin/llama-server" "${common[@]}" --alias femto-mini \
+        --host 127.0.0.1 --port "${PORT:-8093}" -c 8192 -np 1 --jinja \
+        --temp 1 --top-p 1 --top-k 0 --min-p 0 "$@"
+fi
+exec "${pin[@]}" "$R/build/bin/llama-completion" "${common[@]}" -c 2048 \
+    -n "${TOKENS:-64}" --temp 0 -no-cnv "$@"

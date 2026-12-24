@@ -35,3 +35,33 @@ Requires a working CDSP device, firmware, FastRPC, Hexagon SDK and Tools 21.0.04
 ## License
 
 Original scripts and converter are MIT licensed. The [upstream model](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) is Apache-2.0. Runtime dependencies and Qualcomm SDK components retain their own licenses. This independent project does not distribute SDK files.
+
+## CPU measurements
+
+On the A16, the original file reached **22.32 tokens/s** median decode and the X2 output variant reached **21.91 tokens/s**. All three pairs produced matching text. Use the original file for CPU inference. The output conversion is intended for testing Hexagon.
+
+[Raw measurements](results/cpu.csv) cover three short greedy completions, up to 32 tokens each, one run per input and layout, with the DSP linker running in the background. These tests establish basic behavior only. The runtime also warned about the EOS token configuration. Long contexts, sustained performance and stopping behavior need separate validation.
+
+```bash
+python3 bench.py original x2
+# With NumPy and the Python dependencies of the fork's gguf-py installed
+python3 verify.py
+```
+
+Verification compared every source metadata field and the shape, type and raw data of each tensor. Only output.weight changed. The derived file's SHA-256 is `19647d7a05c9c57a8b493a394498cd0351d75b964fb5189966642b48e2b98dbd`.
+
+## Local chat API
+
+```bash
+./run cpu --serve
+```
+
+In another terminal, send a request to the loopback server. The server uses an 8,192-token context. Press Ctrl+C in the server terminal to stop it.
+
+```bash
+curl -sS http://127.0.0.1:8093/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"femto-mini","messages":[{"role":"user","content":"What is 17 plus 25? Answer with just the number."}],"temperature":0,"max_tokens":128,"reasoning_effort":"low"}'
+```
+
+The local X2 repack answered `42` on this smoke test.
