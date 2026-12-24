@@ -4,6 +4,21 @@
 
 Run [femtoAI’s compressed Inkling 2 Mini](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) on an ASUS Zenbook A16 with Snapdragon X2 Elite Extreme, 48 GB shared memory and ARM64 Linux. Both CPU and hybrid CPU/NPU modes generate text locally. The experimental [X2 layout](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF) targets Hexagon v81.
 
+## Model update · December 23, 2026
+
+Added the original Femto Mini GGUF and two X2 variants to Hugging Face. The full Hexagon file is unchanged. If you already downloaded `x2-full.gguf`, you can keep it. All four files come from the same model. No additional training was performed.
+
+| Download | Size | Change | Setup option |
+|---|---:|---|---|
+| [femto.gguf](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF/resolve/main/femto.gguf) | 6.19 GB | New mirror of the original femtoAI release, byte for byte | `original` |
+| [x2-head.gguf](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF/resolve/main/x2-head.gguf) | 6.48 GB | New download. Only the output projection changes from Q3_K to Q8_0 | `head` |
+| [x2-experts.gguf](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF/resolve/main/x2-experts.gguf) | 7.72 GB | New download. All 48 routed expert tensors use Q2_0 with exact decoded weights | `experts` |
+| [x2-full.gguf](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF/resolve/main/x2-full.gguf) | 8.01 GB | Existing full NPU layout. Q2_0 experts plus Q8_0 token embeddings | `full` |
+
+For the fastest measured CPU configuration, use `x2-experts.gguf` with `./run fast`. It reached a median 32.09 generated tokens/s in [three short A16 tests](https://github.com/JLuethe/snapdragon-x2-femto-mini/blob/main/results/cpu-fast.csv). For the full model graph on Hexagon v81, use `x2-full.gguf` with `./run full`. The two tests used different prompts and runtime settings.
+
+From the [GitHub checkout](https://github.com/JLuethe/snapdragon-x2-femto-mini), run `./setup.sh experts` or substitute another option from the table. Use `./setup.sh all` for all four files (28.40 GB plus build space). Setup checks each file against [SHA256SUMS](https://huggingface.co/Jpluethe/Femto-Mini-1.0-26B-Snapdragon-X2-GGUF/resolve/main/SHA256SUMS). The custom runtime is required for all four layouts.
+
 ## Full Hexagon inference on the A16
 
 The local `full` mode executes the model graph on HTP0 and rejects CPU compute splits. It needs a separate 8.01 GB GGUF and a patched runtime. See [build, verification and limitations](X2-EXPERTS.md). The host still handles tokenization, sampling and FastRPC.
@@ -57,6 +72,10 @@ TOKENS=16 ./run cpu -p 'The capital of France is'
 The launcher pins 12 threads to cores 6–17 on the A16, sets a utilization cap of 560 and uses greedy raw completion with a 2,048-token context. This is a short inference test. The build pins [femto’s llama.cpp fork](https://github.com/femtosense/llama.cpp/tree/bc3ba13ee36139b2071197e2639a92a4e39934a5) for ternary weights and Hadamard transforms.
 
 ## X2 output projection
+
+After `./setup.sh head`, `./build.sh` and `./build-htp.sh`, run `MODEL=~/local-ai/femto-x2/x2-head.gguf ./run head --serve`. Without the model override, `head` uses the original GGUF.
+
+To reproduce the conversion from the original file, skip the head download and run the following after the original CPU build.
 
 ```bash
 ./repack.sh
@@ -121,6 +140,19 @@ curl -sS http://127.0.0.1:8093/v1/chat/completions \
 ```
 
 The local X2 repack answered `42` on this smoke test.
+
+## Credits and thanks
+
+Thank you to the teams and contributors whose work made this port possible.
+
+- **Thinking Machines Lab** created [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini), the mixture-of-experts model with 26.4 billion parameters and 3.4 billion active per token.
+- **femtoAI** released [Femto Mini 1.0](https://huggingface.co/femtoAI/femto-mini-1.0_26B_GGUF) and the [llama.cpp fork](https://github.com/femtosense/llama.cpp) that supports its compressed weights and Hadamard transforms.
+- **PrismML** developed the PTQ1_0 ternary format. Thanks also to **Unsloth** for the public quantizations acknowledged by femtoAI.
+- **Georgi Gerganov and the [llama.cpp and ggml contributors](https://github.com/ggml-org/llama.cpp)** built the inference engine and backend infrastructure.
+- **Qualcomm’s Hexagon engineers and the open-source Hexagon backend contributors** made Snapdragon NPU execution possible.
+- **David Heinemeier Hansson (DHH), the [Omarchy community](https://github.com/omacom/omarchy) and Linux ARM64 contributors** provided the desktop and operating system foundation for the A16 tests.
+
+**Snapdragon X2 port by [John Luethe](https://github.com/JLuethe).** This work includes the GGUF converters, bounded FastRPC mappings and strict HTP0 scheduler. The shared-buffer allocator builds on the [Dory MSM PRIME patch](https://github.com/JLuethe/X2-NVIDIA-Nemotron-Labs-Dory2.0/blob/main/kernels/msm-prime.patch).
 
 ## License
 
