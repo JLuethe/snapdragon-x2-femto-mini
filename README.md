@@ -1,4 +1,4 @@
-![Femtodrake, a tiny mechanical dragon with red wings perched on a Snapdragon X2 chip](assets/femtodrake.png)
+![Femtodrake, a tiny mechanical dragon perched on a Snapdragon X2 chip with −1, 0 and +1 on its chest armor](assets/femtodrake.png)
 
 # Femto Mini 1.0 on Snapdragon X2
 
